@@ -1,0 +1,30 @@
+# systemd service for the xISOBurn web server.
+#
+# 1. Put the executable in place:   sudo install -m 755 xisoburn-web /usr/local/bin/
+# 2. Copy this file:                sudo cp xisoburn-web.service /etc/systemd/system/
+#    and set User= to the account that owns the copies (it must be in the drive's group, cdrom).
+# 3. Start it:                      sudo systemctl daemon-reload && sudo systemctl enable --now xisoburn-web
+# 4. The address and the PIN:       journalctl -u xisoburn-web | grep -E "Open|PIN"
+#
+# Settings, logs and Blu-ray keys are in ~/.local/share/xISOBurn of that user; the copies go to
+# ~/xISOBurn unless the Settings page says otherwise. Stopping the service pauses a running copy
+# (its map is saved) and "Copy / resume" continues it later.
+
+[Unit]
+Description=xISOBurn web server (disc copies with damaged-disc rescue)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=CHANGE-ME
+SupplementaryGroups=cdrom
+ExecStart=/usr/local/bin/xisoburn-web
+Restart=on-failure
+RestartSec=5
+# A copy is paused on SIGTERM; give it time to save the map.
+TimeoutStopSec=45
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+[Install]
+WantedBy=multi-user.target
