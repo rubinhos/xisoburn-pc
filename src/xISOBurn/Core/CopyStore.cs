@@ -26,20 +26,55 @@ namespace xISOBurn.Core
         public string Folder { get { return _folder; } }
         public string Description { get { return _folder; } }
 
-        /// <summary>The destination is FAT/FAT32 (no files of 4 GiB or more).</summary>
+        /// <summary>The destination is FAT/FAT32 (no files of 4 GiB or more): "FAT32" on Windows, "vfat"/"msdos" on Linux.</summary>
         public bool LimitedTo4GiB
         {
             get
             {
-                try { return new DriveInfo(Path.GetPathRoot(_folder)).DriveFormat.StartsWith("FAT", StringComparison.OrdinalIgnoreCase); }
+                try
+                {
+                    string format = VolumeOf(_folder).DriveFormat ?? "";
+                    return format.StartsWith("FAT", StringComparison.OrdinalIgnoreCase) ||
+                           format.Equals("vfat", StringComparison.OrdinalIgnoreCase) ||
+                           format.Equals("msdos", StringComparison.OrdinalIgnoreCase);
+                }
                 catch (Exception) { return false; }
             }
         }
 
-        /// <summary>The default folder for the copies: Documents\xISOBurn.</summary>
+        /// <summary>
+        /// The volume that holds 'path'. On Windows its root (D:\); on Linux the mount point with the
+        /// longest matching prefix (/mnt/usb for /mnt/usb/isos), since every path there starts at "/".
+        /// </summary>
+        private static DriveInfo VolumeOf(string path)
+        {
+            string full = Path.GetFullPath(path);
+            if (OperatingSystem.IsWindows()) return new DriveInfo(Path.GetPathRoot(full));
+            DriveInfo best = null;
+            int bestLength = -1;
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                string root = d.RootDirectory.FullName.TrimEnd('/') + "/";
+                if (!(full.TrimEnd('/') + "/").StartsWith(root, StringComparison.Ordinal) || root.Length <= bestLength) continue;
+                best = d;
+                bestLength = root.Length;
+            }
+            return best ?? new DriveInfo("/");
+        }
+
+        /// <summary>
+        /// The default folder for the copies: Documents\xISOBurn. On Linux .NET returns the XDG Documents
+        /// folder, or "" when there is none (a server): then ~/xISOBurn.
+        /// </summary>
         public static string DefaultFolder
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "xISOBurn"); }
+            get
+            {
+                string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (string.IsNullOrEmpty(docs) || !Path.IsPathFullyQualified(docs))
+                    docs = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Path.Combine(docs, "xISOBurn");
+            }
         }
 
         public static string Resolve(string outputFolder)
@@ -100,7 +135,7 @@ namespace xISOBurn.Core
         /// <summary>-1 if unknown.</summary>
         public Task<long> FreeBytesAsync()
         {
-            try { return Task.FromResult(new DriveInfo(Path.GetPathRoot(Path.GetFullPath(_folder))).AvailableFreeSpace); }
+            try { return Task.FromResult(VolumeOf(_folder).AvailableFreeSpace); }
             catch (Exception) { return Task.FromResult(-1L); }
         }
 

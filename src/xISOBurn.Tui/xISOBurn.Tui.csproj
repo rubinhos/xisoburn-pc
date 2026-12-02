@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    xISOBurn in a terminal (TUI): the same copy engine and buttons as the Windows app, for a server with
+    no desktop (Ubuntu Server over SSH) or any terminal on Linux or Windows. Terminal.Gui, .NET 10.
+    Built and published by .github/workflows/build.yml as a single self-contained executable per
+    platform (linux-x64, linux-arm64, win-x64, win-arm64): no .NET install needed.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>xISOBurn</RootNamespace>
+    <AssemblyName>xisoburn-tui</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>xISOBurn</Product>
+    <Description>Copies CDs, DVDs and Blu-ray discs to ISO images, sector by sector, with damaged-disc rescue (terminal UI).</Description>
+    <Copyright>GPL-2.0-or-later</Copyright>
+    <!-- No ICU needed: minimal servers often lack libicu, and the app's texts are English. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The ported engine keeps its original style; do not drown the build in style warnings. -->
+    <NoWarn>$(NoWarn);CA1416;SYSLIB0021;SYSLIB0022;SYSLIB0023</NoWarn>
+    <EngineDir>$(MSBuildThisFileDirectory)..\..\xisoburn\engine\</EngineDir>
+    <PcAppDir>$(MSBuildThisFileDirectory)..\xISOBurn\</PcAppDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Terminal.Gui" Version="2.6.0" />
+  </ItemGroup>
+  <!--
+    The copy engine (git submodule "xisoburn") and the PC app's drive access, settings and copy store,
+    shared with the Windows app (src/xISOBurn): OpticalDrive picks Windows or Linux at run time.
+  -->
+  <ItemGroup>
+    <Compile Include="$(EngineDir)**\*.cs" Link="Engine\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Scsi\**\*.cs" Link="Pc\Scsi\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Core\**\*.cs" Link="Pc\Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Platform.cs" Link="Pc\Platform.cs" />
+  </ItemGroup>
+  <Target Name="CheckEngine" BeforeTargets="BeforeBuild" Condition="!Exists('$(EngineDir)Core\RescueJob.cs')">
+    <Error Text="The shared engine is missing ($(EngineDir)). Run: git submodule update --init" />
+  </Target>
+</Project>
