@@ -90,6 +90,16 @@ namespace xISOBurn
             }
         }
 
+        /// <summary>
+        /// Windows: resets the sleep idle timer once (no per-thread state, so any thread can call it; call
+        /// it more often than the sleep timeout). Elsewhere it does nothing.
+        /// </summary>
+        public static void ResetIdleTimer()
+        {
+            try { if (OperatingSystem.IsWindows()) SetThreadExecutionState(ES_SYSTEM_REQUIRED); }
+            catch (Exception) { }
+        }
+
         /// <summary>The terminal bell: tmux and most terminals flag the window when it rings.</summary>
         public static void Bell()
         {

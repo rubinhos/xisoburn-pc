@@ -7,8 +7,9 @@
 The PC version of [xISOBurn](https://github.com/rubinhos/xisoburn). It copies the disc in a PC
 optical drive, internal or external (USB), to an image, sector by sector: DVD, Blu-ray or CD. It uses
 the same copy engine as the Xbox app, with a Windows window in place of the console screen and the web
-page, or a [terminal screen](#terminal-version-linux-and-windows) for a Linux server (Ubuntu Server
-over SSH) or any terminal.
+page, a [terminal screen](#terminal-version-linux-and-windows) for a Linux server (Ubuntu Server
+over SSH) or any terminal, or a [web server](#web-server-linux-and-windows) used from a browser on the
+local network.
 
 - **Damaged discs:** the copy runs in multiple resumable passes, in the style of ddrescue. The
   readable data is copied first, then the damaged areas. A map records every sector, and the
@@ -112,6 +113,47 @@ What differs from the Windows window:
   meanwhile), locks the tray, and keeps the machine from sleeping through `systemd-inhibit` when
   systemd is there.
 
+## Web server (Linux and Windows)
+
+`xisoburn-web` runs on the machine with the drive (a home server, a NAS, a Raspberry Pi with a USB
+drive) and has no screen of its own: you use it from a browser on any machine of the local network,
+phone included. It is the page of the Xbox app, adapted to the PC: the drive list, **Detect disc**,
+**Copy / resume**, **Pause / cancel**, **Retry failed**, **Scan disc**, **Eject**, the settings, the
+Blu-ray keys (uploaded from the browser), the log, and the copies, which you can download from the
+page (also while the disc is still being copied: the download waits for the sectors being read) or
+delete. The page updates itself every 5 seconds.
+
+Unlike the terminal version, a copy does not depend on an SSH session: the server keeps running, and
+any browser can look at it later.
+
+**Linux:**
+
+1. Download `xISOBurn-web-<version>-linux-x64.tar.gz` (or `-linux-arm64`) from **Releases** and
+   extract it. Give the user access to the drive: `sudo usermod -aG cdrom $USER`.
+2. Run `./xisoburn-web`. It prints the address to open (`http://<server>:8770/`) and the PIN.
+3. To start it with the machine, install it as a service with the `xisoburn-web.service` file
+   that comes in the archive (the steps are at the top of that file). The address and the PIN are
+   then in `journalctl -u xisoburn-web`. Stopping the service pauses a running copy;
+   **Copy / resume** continues it later.
+
+**Windows:** `xISOBurn-web-<version>-win-x64.exe` (or `-win-arm64`), run as administrator.
+
+Options (they are kept in `web.json` in the data folder for the next start; the port and the PIN can
+also be changed on the Settings page):
+
+| Option | What it does |
+|--------|--------------|
+| `--port N` | Port of the page (default 8770) |
+| `--pin NNNN` | PIN of the page, 4 to 8 digits. The first start makes a random one |
+| `--no-pin` | No PIN: anyone on the network can use the page |
+| `--bind ADDR` | Listen on one address only, e.g. `127.0.0.1` for this machine only (behind a reverse proxy) |
+| `--data DIR` | Data folder (settings, logs, keys); default `~/.local/share/xISOBurn` or `%LOCALAPPDATA%\xISOBurn` |
+
+The page is plain HTTP, meant for a home network: the PIN keeps other people on the network out
+(wrong PINs are slowed down, and the browser keeps a session cookie, not the PIN), and forms sent
+from other sites are refused. To reach it from outside the home, put it behind a VPN or a reverse
+proxy with HTTPS rather than opening the port to the internet.
+
 ## How to use
 
 | In the window | What it is |
@@ -206,7 +248,7 @@ from decrypted data; turn off **Decrypt CSS and CPPM** to keep the sectors as on
 
 Everything builds on GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)):
 `dotnet publish` makes a single self-contained `.exe` for `win-x64` and `win-arm64`, and the terminal
-version for `linux-x64`, `linux-arm64`, `win-x64` and `win-arm64`. Pull requests are built too, and
+version and the web server for `linux-x64`, `linux-arm64`, `win-x64` and `win-arm64`. Pull requests are built too, and
 every push to `master` creates a release. To build on your own PC you need the .NET 10 SDK and the
 submodule:
 
@@ -231,6 +273,8 @@ it runs the app with `--screenshots <folder>`, which saves the real windows as P
 | `src/xISOBurn/Core/` | Settings and copy folder, shared by both apps |
 | `src/xISOBurn/*.cs` | The Windows window, the settings and the Blu-ray keys dialogs, `Platform.cs` |
 | `src/xISOBurn.Tui/` | The terminal version ([Terminal.Gui](https://github.com/tui-cs/Terminal.Gui)): main screen, settings, Blu-ray keys. It compiles the engine and the two shared folders above |
+| `src/xISOBurn.Web/` | The web server: `CopyService` (the app's flow without a screen), `WebServer` (HTTP and the pages, adapted from the Xbox app's), `web.json` settings. Also compiles the engine and the shared folders |
+| `docs/xisoburn-web.service` | systemd unit for the web server |
 
 The Xbox app and this one compile the same engine, so a fix there reaches both. To take a new engine
 version: `git submodule update --remote xisoburn`, then commit the new pointer.

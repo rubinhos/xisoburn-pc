@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    xISOBurn as a web server: the copy engine with no screen, controlled from a browser on the local
+    network (a Linux server, a NAS, a Raspberry Pi, or a Windows PC). It can run as a systemd service
+    (docs/xisoburn-web.service). Built and published by .github/workflows/build.yml as a single
+    self-contained executable per platform: no .NET install needed.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>xISOBurn</RootNamespace>
+    <AssemblyName>xisoburn-web</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>xISOBurn</Product>
+    <Description>Copies CDs, DVDs and Blu-ray discs to ISO images, sector by sector, with damaged-disc rescue (web server).</Description>
+    <Copyright>GPL-2.0-or-later</Copyright>
+    <!-- No ICU needed: minimal servers often lack libicu, and the app's texts are English. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CA1416;SYSLIB0021;SYSLIB0022;SYSLIB0023</NoWarn>
+    <EngineDir>$(MSBuildThisFileDirectory)..\..\xisoburn\engine\</EngineDir>
+    <PcAppDir>$(MSBuildThisFileDirectory)..\xISOBurn\</PcAppDir>
+  </PropertyGroup>
+  <!-- The engine (git submodule "xisoburn"), the PC drive access, settings and copy store, and the host helpers of the terminal app. -->
+  <ItemGroup>
+    <Compile Include="$(EngineDir)**\*.cs" Link="Engine\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Scsi\**\*.cs" Link="Pc\Scsi\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Core\**\*.cs" Link="Pc\Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(PcAppDir)Platform.cs" Link="Pc\Platform.cs" />
+    <Compile Include="..\xISOBurn.Tui\HostSystem.cs" Link="Pc\HostSystem.cs" />
+  </ItemGroup>
+  <Target Name="CheckEngine" BeforeTargets="BeforeBuild" Condition="!Exists('$(EngineDir)Core\RescueJob.cs')">
+    <Error Text="The shared engine is missing ($(EngineDir)). Run: git submodule update --init" />
+  </Target>
+</Project>

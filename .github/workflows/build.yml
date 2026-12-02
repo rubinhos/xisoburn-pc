@@ -1,5 +1,5 @@
-# Builds xISOBurn for Windows (WinForms) and xISOBurn for the terminal (Linux and Windows) as one
-# self-contained executable per platform (no .NET install needed). Everything runs on the GitHub
+# Builds xISOBurn for Windows (WinForms), xISOBurn for the terminal and the xISOBurn web server (Linux
+# and Windows) as one self-contained executable per platform (no .NET install needed). Everything runs on the GitHub
 # runners. Every push to master becomes a GitHub release (tag v1.0.<run number>) with them attached.
 
 name: build
@@ -55,14 +55,13 @@ jobs:
           if-no-files-found: error
 
   terminal:
-    name: Terminal ${{ matrix.rid }}
+    name: Terminal and web ${{ matrix.rid }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         rid: [linux-x64, linux-arm64, win-x64, win-arm64]
     env:
-      PROJECT: src/xISOBurn.Tui/xISOBurn.Tui.csproj
       VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
@@ -73,31 +72,48 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Publish (single self-contained executable)
+      - name: Publish (single self-contained executables)
         run: |
           set -e
-          dotnet publish "$PROJECT" -c Release -r ${{ matrix.rid }} --self-contained true \
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-            -p:EnableCompressionInSingleFile=true -p:DebugType=none \
-            -p:Version=$VERSION -o out/${{ matrix.rid }}
           mkdir -p dist
-          case "${{ matrix.rid }}" in
-            win-*)
-              cp out/${{ matrix.rid }}/xisoburn-tui.exe "dist/xISOBurn-terminal-$VERSION-${{ matrix.rid }}.exe" ;;
-            *)
-              # A tarball keeps the executable bit, which a plain release download would lose.
-              test -x out/${{ matrix.rid }}/xisoburn-tui
-              tar -C out/${{ matrix.rid }} -czf "dist/xISOBurn-terminal-$VERSION-${{ matrix.rid }}.tar.gz" xisoburn-tui ;;
-          esac
+          # project folder, executable name, release name
+          for app in "xISOBurn.Tui xisoburn-tui terminal" "xISOBurn.Web xisoburn-web web"; do
+            set -- $app
+            out=out/$3-${{ matrix.rid }}
+            dotnet publish src/$1/$1.csproj -c Release -r ${{ matrix.rid }} --self-contained true \
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none \
+              -p:Version=$VERSION -o $out
+            case "${{ matrix.rid }}" in
+              win-*)
+                cp $out/$2.exe "dist/xISOBurn-$3-$VERSION-${{ matrix.rid }}.exe" ;;
+              *)
+                # A tarball keeps the executable bit, which a plain release download would lose.
+                test -x $out/$2
+                files=$2
+                if [ $3 = web ]; then cp docs/xisoburn-web.service $out/; files="$2 xisoburn-web.service"; fi
+                tar -C $out -czf "dist/xISOBurn-$3-$VERSION-${{ matrix.rid }}.tar.gz" $files ;;
+            esac
+          done
           ls -l dist
 
       - name: Smoke test (linux-x64)
         if: matrix.rid == 'linux-x64'
-        run: out/linux-x64/xisoburn-tui --version
+        run: |
+          set -e
+          out/terminal-linux-x64/xisoburn-tui --version
+          out/web-linux-x64/xisoburn-web --version
+          # The web server answers with the PIN page.
+          out/web-linux-x64/xisoburn-web --data "$RUNNER_TEMP/xbw" --port 18770 --pin 4821 &
+          pid=$!
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:18770/ -o page.html && break; sleep 0.5; done
+          grep -q "<h2>PIN</h2>" page.html
+          kill -TERM $pid
+          wait $pid
 
       - uses: actions/upload-artifact@v7
         with:
-          name: xISOBurn-terminal-${{ env.VERSION }}-${{ matrix.rid }}
+          name: xISOBurn-terminal-web-${{ env.VERSION }}-${{ matrix.rid }}
           path: dist/
           if-no-files-found: error
 
@@ -137,6 +153,11 @@ jobs:
             in again. For long copies over SSH, run it inside \`tmux\`.
           - \`xISOBurn-terminal-$VERSION-win-x64.exe\` / \`-win-arm64.exe\`: run it from a terminal opened as
             administrator.
+
+          **Web server** (no screen on the machine with the drive; use it from a browser on the local network):
+          - \`xISOBurn-web-$VERSION-linux-x64.tar.gz\` / \`-linux-arm64.tar.gz\`: \`./xisoburn-web\` prints the
+            address and the PIN. \`xisoburn-web.service\` in the archive runs it as a systemd service.
+          - \`xISOBurn-web-$VERSION-win-x64.exe\` / \`-win-arm64.exe\`: run it as administrator.
           NOTES
           gh release create "v$VERSION" dist/*.exe dist/*.tar.gz dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
