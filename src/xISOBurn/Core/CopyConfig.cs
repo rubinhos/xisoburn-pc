@@ -97,7 +97,7 @@ namespace xISOBurn.Core
             else if (!long.TryParse(get("StartSector"), out start) || start < 0) error = "First sector must be 0 or more.";
             else if (!long.TryParse(get("SectorLimit"), out limit) || limit < 0) error = "Sectors must be 0 (whole disc) or more.";
             else if (cfg.OutputName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) error = "The file name contains characters that are not allowed.";
-            else if (cfg.OutputFolder.Length > 0 && !Path.IsPathFullyQualified(cfg.OutputFolder)) error = "The destination must be a full folder path, such as D:\\ISOs.";
+            else if (cfg.OutputFolder.Length > 0 && !Path.IsPathFullyQualified(cfg.OutputFolder)) error = "The destination must be a full folder path, such as " + (OperatingSystem.IsWindows() ? "D:\\ISOs" : "/srv/isos") + ".";
             else
             {
                 cfg.SectorsPerRead = spr;

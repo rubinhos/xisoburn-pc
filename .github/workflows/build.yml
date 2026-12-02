@@ -1,6 +1,6 @@
-# Builds xISOBurn for Windows as one self-contained .exe per architecture (no .NET install needed on
-# the PC). Everything runs on the GitHub runner. Every push to master becomes a GitHub release
-# (tag v1.0.<run number>) with the executables attached.
+# Builds xISOBurn for Windows (WinForms) and xISOBurn for the terminal (Linux and Windows) as one
+# self-contained executable per platform (no .NET install needed). Everything runs on the GitHub
+# runners. Every push to master becomes a GitHub release (tag v1.0.<run number>) with them attached.
 
 name: build
 
@@ -54,9 +54,56 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  terminal:
+    name: Terminal ${{ matrix.rid }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, linux-arm64, win-x64, win-arm64]
+    env:
+      PROJECT: src/xISOBurn.Tui/xISOBurn.Tui.csproj
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true   # xisoburn/engine: the copy engine shared with the Xbox app
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish (single self-contained executable)
+        run: |
+          set -e
+          dotnet publish "$PROJECT" -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none \
+            -p:Version=$VERSION -o out/${{ matrix.rid }}
+          mkdir -p dist
+          case "${{ matrix.rid }}" in
+            win-*)
+              cp out/${{ matrix.rid }}/xisoburn-tui.exe "dist/xISOBurn-terminal-$VERSION-${{ matrix.rid }}.exe" ;;
+            *)
+              # A tarball keeps the executable bit, which a plain release download would lose.
+              test -x out/${{ matrix.rid }}/xisoburn-tui
+              tar -C out/${{ matrix.rid }} -czf "dist/xISOBurn-terminal-$VERSION-${{ matrix.rid }}.tar.gz" xisoburn-tui ;;
+          esac
+          ls -l dist
+
+      - name: Smoke test (linux-x64)
+        if: matrix.rid == 'linux-x64'
+        run: out/linux-x64/xisoburn-tui --version
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xISOBurn-terminal-${{ env.VERSION }}-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
   release:
     name: GitHub release
-    needs: build
+    needs: [build, terminal]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
@@ -74,16 +121,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          (cd dist && sha256sum *.exe > SHA256SUMS.txt)
+          (cd dist && sha256sum *.exe *.tar.gz > SHA256SUMS.txt)
           cat > notes.md <<NOTES
-          Download the \`.exe\` for your PC and run it, no installation needed:
+          **Windows** (window): download the \`.exe\` for your PC and run it, no installation needed:
           - \`xISOBurn-$VERSION-win-x64.exe\`: most PCs (Intel / AMD).
           - \`xISOBurn-$VERSION-win-arm64.exe\`: Windows on ARM (Snapdragon).
 
           The executable is not code-signed, so Windows SmartScreen may warn the first time: choose
           **More info > Run anyway**. If Windows refuses access to the drive, xISOBurn offers to restart as
           administrator.
+
+          **Terminal** (Linux, e.g. Ubuntu Server over SSH; also runs in a Windows terminal):
+          - \`xISOBurn-terminal-$VERSION-linux-x64.tar.gz\` / \`-linux-arm64.tar.gz\`: extract and run
+            \`./xisoburn-tui\`. Your user needs access to the drive: \`sudo usermod -aG cdrom \$USER\`, then log
+            in again. For long copies over SSH, run it inside \`tmux\`.
+          - \`xISOBurn-terminal-$VERSION-win-x64.exe\` / \`-win-arm64.exe\`: run it from a terminal opened as
+            administrator.
           NOTES
-          gh release create "v$VERSION" dist/*.exe dist/SHA256SUMS.txt \
+          gh release create "v$VERSION" dist/*.exe dist/*.tar.gz dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "xISOBurn for Windows $VERSION" --notes-file notes.md --generate-notes

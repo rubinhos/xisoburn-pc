@@ -2,12 +2,13 @@
   <img src="src/xISOBurn/Assets/Banner.png" alt="xISOBurn" width="640">
 </p>
 
-# xISOBurn for Windows
+# xISOBurn for Windows and Linux
 
-The Windows version of [xISOBurn](https://github.com/rubinhos/xisoburn). It copies the disc in a PC
+The PC version of [xISOBurn](https://github.com/rubinhos/xisoburn). It copies the disc in a PC
 optical drive, internal or external (USB), to an image, sector by sector: DVD, Blu-ray or CD. It uses
 the same copy engine as the Xbox app, with a Windows window in place of the console screen and the web
-page.
+page, or a [terminal screen](#terminal-version-linux-and-windows) for a Linux server (Ubuntu Server
+over SSH) or any terminal.
 
 - **Damaged discs:** the copy runs in multiple resumable passes, in the style of ddrescue. The
   readable data is copied first, then the damaged areas. A map records every sector, and the
@@ -65,6 +66,51 @@ The executable is not code-signed yet, so Windows may stop it:
 
 If Windows refuses SCSI commands to the drive for a standard user, the app offers to restart as
 administrator.
+
+## Terminal version (Linux and Windows)
+
+The same buttons and copy engine in a terminal screen, for a machine with no desktop: a Linux server
+reached over SSH, or any terminal on Linux or Windows. It works with the keyboard (Tab, arrows, Enter,
+and the underlined letter of each button with Alt) and the mouse.
+
+```
+┌┤xISOBurn 1.0.80 (Esc quits)├─────────────────────────────────────────────────┐
+│Drive:         /dev/sr0  ASUS BW-16D1HT (3.10)  [ATA]             ⟦ Refresh ⟧ │
+│Copies go to: /srv/isos                                         ⟦ Change... ⟧ │
+│⟦ Detect disc ⟧  ⟦ Copy / resume ⟧  ⟦ Pause / cancel ⟧  ⟦ Retry failed ⟧      │
+│⟦ Scan disc ⟧  ⟦ Settings... ⟧  ⟦ Blu-ray keys... ⟧  ⟦ Quit ⟧                 │
+│╭┤Disc├──────────────────────────────────────────────────────────────────────╮│
+```
+
+**Linux** (64-bit, x64 or ARM64; any distribution with glibc, such as Ubuntu Server):
+
+1. Download `xISOBurn-terminal-<version>-linux-x64.tar.gz` (or `-linux-arm64`) from **Releases** and
+   extract it: `tar xzf xISOBurn-terminal-*-linux-x64.tar.gz`. It is one file, `xisoburn-tui`, with
+   .NET included.
+2. Give your user access to the drive (no root needed): `sudo usermod -aG cdrom $USER`, then log out
+   and in again. `ls -l /dev/sr0` shows the drive's group if it is not `cdrom`.
+3. For long copies over SSH, start a `tmux` session first (`tmux new -s xisoburn`), then run
+   `./xisoburn-tui`. If the connection drops the copy keeps going; `tmux attach -t xisoburn` brings it
+   back. Without tmux a dropped connection stops the copy, and **Copy / resume** continues it later.
+
+**Windows**: `xISOBurn-terminal-<version>-win-x64.exe` (or `-win-arm64`), run from a terminal opened as
+administrator.
+
+What differs from the Windows window:
+
+- **Drives** are `/dev/sr0`, `/dev/sr1`... on Linux, listed from `/sys` with their model and bus. The
+  list refreshes by itself every few seconds while nothing is running (a USB drive plugged in, a disc
+  inserted).
+- **Copies go to** `~/xISOBurn` by default (`Documents/xISOBurn` when the desktop has a Documents
+  folder). **Change...** asks for the folder path. Settings, logs and keys are in
+  `~/.local/share/xISOBurn`, the same files as on Windows.
+- **Blu-ray keys**: copy the files to the server (e.g. with `scp`) and type their path (several are
+  separated by `;`), or put them directly in `~/.local/share/xISOBurn/keys`.
+- **Notification**: the terminal bell when a copy finishes or stops (tmux marks the window), and a
+  line in the log.
+- **During a copy** xISOBurn holds the drive exclusively (`O_EXCL`: the disc can't be mounted
+  meanwhile), locks the tray, and keeps the machine from sleeping through `systemd-inhibit` when
+  systemd is there.
 
 ## How to use
 
@@ -159,14 +205,19 @@ from decrypted data; turn off **Decrypt CSS and CPPM** to keep the sectors as on
 ## Building
 
 Everything builds on GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)):
-`dotnet publish` makes a single self-contained `.exe` for `win-x64` and `win-arm64`. Pull requests
-are built too, and every push to `master` creates a release. To build on your own PC you need the
-.NET 10 SDK and the submodule:
+`dotnet publish` makes a single self-contained `.exe` for `win-x64` and `win-arm64`, and the terminal
+version for `linux-x64`, `linux-arm64`, `win-x64` and `win-arm64`. Pull requests are built too, and
+every push to `master` creates a release. To build on your own PC you need the .NET 10 SDK and the
+submodule:
 
 ```
 git clone --recurse-submodules https://github.com/rubinhos/xisoburn-pc.git
 dotnet publish src/xISOBurn/xISOBurn.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/xISOBurn.Tui/xISOBurn.Tui.csproj -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true
 ```
+
+The terminal version builds on Linux and Windows; the Windows window builds on Linux too with
+`-p:EnableWindowsTargeting=true` (to check that it compiles; it runs only on Windows).
 
 The screenshots in `docs/images/` come from the **screenshots** workflow (Actions tab → Run workflow):
 it runs the app with `--screenshots <folder>`, which saves the real windows as PNG files and exits.
@@ -176,9 +227,10 @@ it runs the app with `--screenshots <folder>`, which saves the real windows as P
 | Folder | Contents |
 |--------|----------|
 | `xisoburn/` | Git submodule: the [xisoburn](https://github.com/rubinhos/xisoburn) repository. The app compiles its `engine/` folder (disc detection, multi-pass copy, sector map, disc scan, CSS, AACS and BD+) |
-| `src/xISOBurn/Scsi/` | Drive access: `CreateFile` + `IOCTL_SCSI_PASS_THROUGH`, drive list |
-| `src/xISOBurn/Core/` | Settings and copy folder |
+| `src/xISOBurn/Scsi/` | Drive access, shared by both apps: `OpticalDrive` with a Windows backend (`CreateFile` + `IOCTL_SCSI_PASS_THROUGH`) and a Linux one (`/dev/sr*` + `SG_IO`), drive list |
+| `src/xISOBurn/Core/` | Settings and copy folder, shared by both apps |
 | `src/xISOBurn/*.cs` | The Windows window, the settings and the Blu-ray keys dialogs, `Platform.cs` |
+| `src/xISOBurn.Tui/` | The terminal version ([Terminal.Gui](https://github.com/tui-cs/Terminal.Gui)): main screen, settings, Blu-ray keys. It compiles the engine and the two shared folders above |
 
 The Xbox app and this one compile the same engine, so a fix there reaches both. To take a new engine
 version: `git submodule update --remote xisoburn`, then commit the new pointer.
