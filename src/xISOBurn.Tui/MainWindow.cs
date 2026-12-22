@@ -31,7 +31,7 @@ namespace xISOBurn
         private readonly IApplication _app;
         private readonly string _title;
         /// <summary>Settings, logs and Blu-ray keys: %LOCALAPPDATA%\xISOBurn or ~/.local/share/xISOBurn (same as the Windows app).</summary>
-        private readonly string _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xISOBurn");
+        private readonly string _folder = AppPaths.DataFolder;
         private readonly Logger _log;
 
         private OpticalDrive _drive;
@@ -82,7 +82,8 @@ namespace xISOBurn
             BuildLayout();
 
             _log = new Logger(_folder, "xisoburn", AddLine);
-            _log.Info("xISOBurn " + version + " for the terminal (" + HostSystem.OsName + ") started. Data folder: " + _folder);
+            _log.Info("xISOBurn " + version + " for the terminal (" + HostSystem.OsName + ", " +
+                      System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + ") started. Data folder: " + _folder);
             string hint = HostSystem.DetachHint();
             if (hint != null) _log.Info(hint);
 

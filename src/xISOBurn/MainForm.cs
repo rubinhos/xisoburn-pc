@@ -26,7 +26,7 @@ namespace xISOBurn
         private const int MaxUiLines = 3000;
 
         /// <summary>Settings, logs and Blu-ray keys: %LOCALAPPDATA%\xISOBurn.</summary>
-        private readonly string _folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xISOBurn");
+        private readonly string _folder = AppPaths.DataFolder;
         private readonly Logger _log;
 
         private OpticalDrive _drive;
@@ -80,7 +80,7 @@ namespace xISOBurn
 
             _log = new Logger(_folder, "xisoburn", AddLine);
             var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            _log.Info("xISOBurn for Windows " + (ver != null ? ver.ToString(3) : "") + " started. Data folder: " + _folder);
+            _log.Info("xISOBurn for Windows " + (ver != null ? ver.ToString(3) : "") + " (" + RuntimeInformation.FrameworkDescription + ") started. Data folder: " + _folder);
 
             string msg;
             var cfg = CopyConfig.Load(_folder, out msg);

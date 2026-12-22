@@ -1,0 +1,29 @@
+# Opens pull requests when something this repository depends on has a new version:
+# NuGet packages (Terminal.Gui and what it brings), the GitHub Actions of the workflows, and the
+# copy engine (the "xisoburn" submodule). The .NET runtime inside the executables is not listed here:
+# the build always uses the latest .NET 10 patch (setup-dotnet 10.0.x), so a new build picks it up.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - /src/xISOBurn
+      - /src/xISOBurn.Tui
+      - /src/xISOBurn.Web
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
