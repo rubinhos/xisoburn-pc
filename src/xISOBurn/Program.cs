@@ -39,7 +39,7 @@ namespace xISOBurn
                 Settle(4000); // the drive list and the first log lines
                 Save(main, Path.Combine(folder, "pc-main.png"));
 
-                string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xISOBurn");
+                string data = AppPaths.DataFolder;
                 string msg;
                 using (var settings = new SettingsForm(CopyConfig.Load(data, out msg)))
                 {

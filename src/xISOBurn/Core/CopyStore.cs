@@ -72,7 +72,7 @@ namespace xISOBurn.Core
             {
                 string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
                 if (string.IsNullOrEmpty(docs) || !Path.IsPathFullyQualified(docs))
-                    docs = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    docs = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
                 return Path.Combine(docs, "xISOBurn");
             }
         }

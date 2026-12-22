@@ -13,7 +13,7 @@ namespace xISOBurn.Web
         {
             var ver = Assembly.GetExecutingAssembly().GetName().Version;
             string version = ver != null ? ver.ToString(3) : "";
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xISOBurn");
+            string folder = Core.AppPaths.DataFolder;
             int? port = null;
             string bind = null, pin = null;
             bool noPin = false;
@@ -25,7 +25,8 @@ namespace xISOBurn.Web
                 switch (a)
                 {
                     case "--version": case "-v":
-                        Console.WriteLine("xISOBurn " + version + " (web)");
+                        // The runtime is inside the executable: show which one, for security updates.
+                        Console.WriteLine("xISOBurn " + version + " (web), " + RuntimeInformation.FrameworkDescription);
                         return 0;
                     case "--help": case "-h":
                         Usage(version, folder);
@@ -71,7 +72,7 @@ namespace xISOBurn.Web
             using (var app = new CopyService(folder))
             {
                 app.Log.Info("xISOBurn " + version + " web server (" + (OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : "this OS") +
-                             ") started. Data folder: " + folder);
+                             ", " + RuntimeInformation.FrameworkDescription + ") started. Data folder: " + folder);
                 if (webMsg != null) app.Log.Info(webMsg);
                 string cfgMsg;
                 app.Log.Info(Core.CopyConfig.Load(folder, out cfgMsg).Describe());

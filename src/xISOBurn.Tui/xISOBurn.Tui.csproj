@@ -26,6 +26,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Terminal.Gui" Version="2.6.0" />
+    <!--
+      Terminal.Gui 2.6.0 brings System.Text.Json 11.0.0 (through Microsoft.Extensions.Configuration.Json),
+      which has two denial-of-service vulnerabilities (CVE-2026-128145, CVE-2026-136570), fixed in 11.0.1.
+      Remove this line once Terminal.Gui itself depends on a fixed version.
+    -->
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
   <!--
     The copy engine (git submodule "xisoburn") and the PC app's drive access, settings and copy store,

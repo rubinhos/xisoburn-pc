@@ -97,10 +97,25 @@ jobs:
           done
           ls -l dist
 
+      - name: No vulnerable packages (linux-x64)
+        if: matrix.rid == 'linux-x64'
+        env:
+          EnableWindowsTargeting: true   # lets the Windows app's project restore on Linux
+        run: |
+          set -e
+          bad=0
+          for p in src/xISOBurn/xISOBurn.csproj src/xISOBurn.Tui/xISOBurn.Tui.csproj src/xISOBurn.Web/xISOBurn.Web.csproj; do
+            dotnet restore "$p" > /dev/null
+            dotnet list "$p" package --vulnerable --include-transitive | tee list.txt
+            if grep -q "has the following vulnerable packages" list.txt; then bad=1; fi
+          done
+          if [ $bad = 1 ]; then echo "::error::A package with a known vulnerability is used (see above): update it or pin a fixed version."; exit 1; fi
+
       - name: Smoke test (linux-x64)
         if: matrix.rid == 'linux-x64'
         run: |
           set -e
+          # Also shows the .NET runtime inside the executables (security updates come with it).
           out/terminal-linux-x64/xisoburn-tui --version
           out/web-linux-x64/xisoburn-web --version
           # The web server answers with the PIN page.

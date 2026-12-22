@@ -14,15 +14,15 @@ namespace xISOBurn
             {
                 if (a == "--version" || a == "-v")
                 {
-                    Console.WriteLine("xISOBurn " + version + " (terminal)");
+                    // The runtime is inside the executable: show which one, for security updates.
+                    Console.WriteLine("xISOBurn " + version + " (terminal), " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
                     return 0;
                 }
                 Console.WriteLine("xISOBurn " + version + ": copies CDs, DVDs and Blu-ray discs to ISO images, sector by sector, with damaged-disc rescue.");
                 Console.WriteLine();
                 Console.WriteLine("Run it with no arguments in a terminal (over SSH too; inside tmux for long copies).");
                 Console.WriteLine("Linux: your user needs access to the drive (the cdrom group on Ubuntu: sudo usermod -aG cdrom $USER).");
-                Console.WriteLine("Settings, logs and Blu-ray keys: " +
-                                  System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xISOBurn"));
+                Console.WriteLine("Settings, logs and Blu-ray keys: " + xISOBurn.Core.AppPaths.DataFolder);
                 return a == "--help" || a == "-h" ? 0 : 2;
             }
             if (Console.IsInputRedirected || Console.IsOutputRedirected)
