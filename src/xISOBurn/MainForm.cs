@@ -542,7 +542,8 @@ namespace xISOBurn
                               (result.CssLeftScrambled > 0 ? ", " + result.CssLeftScrambled.ToString("N0") + " left scrambled (see log)" : "") + ".";
                 if (result.BlurayDecrypting)
                     status += " Blu-ray: " + result.BlurayUnitsDecrypted.ToString("N0") + " unit(s) decrypted" +
-                              (result.BlurayUnitsFailed > 0 ? ", " + result.BlurayUnitsFailed.ToString("N0") + " not decrypted (see log)" : "") + ".";
+                              (result.BlurayUnitsFailed > 0 ? ", " + result.BlurayUnitsFailed.ToString("N0") + " not decrypted (see log)" : "") + "." +
+                              (result.BdplusMissing ? " BD+ not applied: the video has errors in the clips it protects (the log says which BD+ files to add with \"Blu-ray keys\")." : "");
                 else if (_probe.Aacs && cfg.DecryptBluray)
                     status += " Blu-ray: not decrypted (no usable keys; see the log and \"Blu-ray keys\").";
                 if (result.RefusedThisRun >= RescueJob.RefusalNoticeAfter)
@@ -629,7 +630,9 @@ namespace xISOBurn
             else if (result.Finished && failed == 0)
                 Notify("Copy finished", name + ": the whole disc was read" +
                        (result.Hashes != null ? "; the checksums are in the .hashes file." : ".") +
-                       (result.Ejected ? " The disc was ejected." : ""), ToolTipIcon.Info);
+                       (result.Ejected ? " The disc was ejected." : "") +
+                       (result.BdplusMissing ? " BD+ was not applied (see the log)." : ""),
+                       result.BdplusMissing ? ToolTipIcon.Warning : ToolTipIcon.Info);
             else if (result.Finished)
                 Notify("Copy finished with unreadable sectors", name + ": " + failed.ToString("N0") +
                        " sector(s) could not be read. \"Retry failed\" tries them once more.", ToolTipIcon.Warning);

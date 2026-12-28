@@ -417,7 +417,8 @@ namespace xISOBurn.Web
                               (result.CssLeftScrambled > 0 ? ", " + result.CssLeftScrambled.ToString("N0") + " left scrambled (see the log)" : "") + ".";
                 if (result.BlurayDecrypting)
                     status += " Blu-ray: " + result.BlurayUnitsDecrypted.ToString("N0") + " unit(s) decrypted" +
-                              (result.BlurayUnitsFailed > 0 ? ", " + result.BlurayUnitsFailed.ToString("N0") + " not decrypted (see the log)" : "") + ".";
+                              (result.BlurayUnitsFailed > 0 ? ", " + result.BlurayUnitsFailed.ToString("N0") + " not decrypted (see the log)" : "") + "." +
+                              (result.BdplusMissing ? " BD+ not applied: the video has errors in the clips it protects (the log says which BD+ files to upload under \"Blu-ray keys\")." : "");
                 else if (probe.Aacs && cfg.DecryptBluray)
                     status += " Blu-ray: not decrypted (no usable keys; see the log and \"Blu-ray keys\").";
                 if (result.RefusedThisRun >= RescueJob.RefusalNoticeAfter)
