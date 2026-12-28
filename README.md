@@ -23,6 +23,12 @@ local network.
   decrypts the `.m2ts` streams while copying and applies the BD+ fixups. The app ships no keys.
   **Mark the image as decrypted** (Settings) renames the `AACS` folder in the image, so VLC and Kodi
   open it without asking for keys.
+- **BD+ with MakeMKV (optional):** if MakeMKV is installed, xISOBurn finds its library (`libmmbd`,
+  the one VLC and Kodi can use for BD+) and, when a disc uses BD+, asks before the copy whether to use
+  it. With yes, MakeMKV reads the disc's BD+ first (about two minutes), then xISOBurn copies the disc
+  with the BD+ fixups, newer BD+ discs included, still with its damaged-disc rescue. MakeMKV must be
+  registered (or have a current beta key), and its terms apply; xISOBurn neither ships nor stores
+  anything of it. Copy / resume over a finished image applies the fixups to it too.
 - **External drives:** USB drives are listed together with internal ones and the list refreshes when
   a drive is plugged in. When the USB connection limits how much can be read at once, the app reads
   in smaller blocks by itself. During a copy the app has the drive to itself and the tray is locked.
@@ -270,7 +276,7 @@ it runs the app with `--screenshots <folder>`, which saves the real windows as P
 |--------|----------|
 | `xisoburn/` | Git submodule: the [xisoburn](https://github.com/rubinhos/xisoburn) repository. The app compiles its `engine/` folder (disc detection, multi-pass copy, sector map, disc scan, CSS, AACS and BD+) |
 | `src/xISOBurn/Scsi/` | Drive access, shared by both apps: `OpticalDrive` with a Windows backend (`CreateFile` + `IOCTL_SCSI_PASS_THROUGH`) and a Linux one (`/dev/sr*` + `SG_IO`), drive list |
-| `src/xISOBurn/Core/` | Settings and copy folder, shared by both apps |
+| `src/xISOBurn/Core/` | Settings, copy folder and data folder, shared by the apps; `MmbdLocator` (finds MakeMKV's libmmbd) and `MmbdBdplus` (BD+ through it, libbluray's sequence) |
 | `src/xISOBurn/*.cs` | The Windows window, the settings and the Blu-ray keys dialogs, `Platform.cs` |
 | `src/xISOBurn.Tui/` | The terminal version ([Terminal.Gui](https://github.com/tui-cs/Terminal.Gui)): main screen, settings, Blu-ray keys. It compiles the engine and the two shared folders above |
 | `src/xISOBurn.Web/` | The web server: `CopyService` (the app's flow without a screen), `WebServer` (HTTP and the pages, adapted from the Xbox app's), `web.json` settings. Also compiles the engine and the shared folders |

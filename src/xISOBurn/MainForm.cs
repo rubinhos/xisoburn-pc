@@ -474,6 +474,7 @@ namespace xISOBurn
             if (_busy) return;
             SetBusy(true, false);
             bool awake = false;
+            MmbdBdplus mmbd = null;
             try
             {
                 // Reload the config on every copy, so edits made in config.json take effect.
@@ -498,6 +499,11 @@ namespace xISOBurn
                     cfg.SectorsPerRead = maxSpr;
                 }
 
+                // BD+: offer MakeMKV's library when it is installed. It reads the disc itself, so before
+                // the copy takes the drive exclusively.
+                mmbd = await OfferMmbdAsync(cfg);
+                if (_closing) return;
+
                 KeepAwake(true);
                 BeginExclusiveUse();
                 awake = true;
@@ -511,7 +517,7 @@ namespace xISOBurn
                 _refusalShown = false;
 
                 var progress = new Progress<RescueProgress>(UpdateProgress);
-                var job = new RescueJob(_drive, _probe, cfg, _log, _folder, extraRetryPass);
+                var job = new RescueJob(_drive, _probe, cfg, _log, _folder, extraRetryPass) { ExternalBdplus = mmbd };
                 var token = _cts.Token;
                 var result = await Task.Run(() => job.RunAsync(progress, token));
                 if (_closing) return;
@@ -568,10 +574,56 @@ namespace xISOBurn
             {
                 if (!_closing) Text = "xISOBurn" + (IsAdministrator() ? " (administrator)" : "");
                 if (awake) { KeepAwake(false); EndExclusiveUse(); }
+                if (mmbd != null) mmbd.Dispose();
                 if (_cts != null) { _cts.Dispose(); _cts = null; }
                 if (!_closing) SetBusy(false, false);
                 else _busy = false;
             }
+        }
+
+        /// <summary>
+        /// A BD+ disc to decrypt and MakeMKV's libmmbd on this PC: asks whether to use it for this copy and,
+        /// if so, lets MakeMKV read the disc's BD+ now (minutes). Null: the built-in BD+ only.
+        /// </summary>
+        private async Task<MmbdBdplus> OfferMmbdAsync(CopyConfig cfg)
+        {
+            if (_probe == null || !_probe.Bdplus || !_probe.Aacs || !cfg.DecryptBluray) return null;
+            string searched;
+            var lib = MmbdLocator.Find(out searched);
+            if (lib == null)
+            {
+                _log.Info("BD+: MakeMKV's library (libmmbd) was not found; the built-in BD+ is used. Looked in: " + searched + ".");
+                return null;
+            }
+            _log.Info("BD+: found " + lib + " (" + lib.Source + ").");
+            var answer = MessageBox.Show(this,
+                "This Blu-ray uses BD+, and MakeMKV's library is installed on this PC:\n" + lib.Path + "\n\n" +
+                "Use it during this copy to apply BD+?\n\n" +
+                "Yes: MakeMKV reads the disc's BD+ first (a few minutes), then xISOBurn copies the disc with the fixups. " +
+                "MakeMKV must be registered (or have a current beta key), and its terms apply.\n\n" +
+                "No: xISOBurn's built-in BD+, which needs a conversion table or player files for this disc (see \"Blu-ray keys\").",
+                "BD+ with MakeMKV", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes)
+            {
+                _log.Info("BD+: MakeMKV's library not used (declined).");
+                return null;
+            }
+            var mmbd = new MmbdBdplus(lib) { DiscPath = MmbdBdplus.DiscPathFor(_drive.DeviceId) };
+            _statusText.Text = "MakeMKV is reading the disc's BD+ (a few minutes)... the copy starts after it.";
+            _log.Info("BD+: MakeMKV is reading the disc at " + mmbd.DiscPath + "...");
+            int titles = _probe.BdIndex != null ? _probe.BdIndex.Titles : 0;
+            var sw = Stopwatch.StartNew();
+            string why;
+            try { why = await Task.Run(() => mmbd.Prepare(titles)); }
+            catch (Exception ex) { why = ex.GetType().Name + ": " + ex.Message; }
+            _log.Info("BD+: " + mmbd.Name + ": " + mmbd.Details + " (" + sw.Elapsed.TotalSeconds.ToString("0") + " s).");
+            if (why != null)
+            {
+                _log.Info("BD+: MakeMKV's library could not be used: " + why + ". The built-in BD+ is used.");
+                mmbd.Dispose();
+                return null;
+            }
+            return mmbd;
         }
 
         private void UpdateProgress(RescueProgress p)

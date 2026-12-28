@@ -252,6 +252,18 @@ namespace xISOBurn.Web
             }
             else if (req.Method == "POST" && req.Path == "/action")
             {
+                // A copy of a BD+ disc with MakeMKV's library on this machine: ask first (the answer comes
+                // back as mmbd=yes|no with the same action).
+                string act = req.F("do");
+                if ((act == "copy" || act == "retry") && req.F("mmbd").Length == 0 && !_app.Busy)
+                {
+                    var lib = _app.MmbdOffer();
+                    if (lib != null)
+                    {
+                        await HtmlAsync(s, MmbdQuestionPage(act, lib), false);
+                        return;
+                    }
+                }
                 var reply = await ActionAsync(req);
                 if (reply.Ok) await RedirectAsync(s, "/", "");
                 else await HtmlAsync(s, Shell("<p class=\"err\">" + Enc(reply.Message) + "</p><p><a href=\"/\">Back</a></p>", false), false);
@@ -321,6 +333,30 @@ namespace xISOBurn.Web
             return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a ?? ""), Encoding.UTF8.GetBytes(b ?? ""));
         }
 
+        private static bool? MmbdAnswer(Request req)
+        {
+            string a = req.F("mmbd");
+            return a == "yes" ? true : a == "no" ? false : (bool?)null;
+        }
+
+        /// <summary>"Use MakeMKV's library for BD+?" before a copy or a retry pass.</summary>
+        private static string MmbdQuestionPage(string action, MmbdLibrary lib)
+        {
+            string what = action == "retry" ? "Retry failed" : "Copy / resume";
+            Func<string, string, string, string> button = (value, label, wait) =>
+                "<form method=\"post\" action=\"/action\" style=\"display:inline\"><input type=\"hidden\" name=\"do\" value=\"" + action + "\">" +
+                "<input type=\"hidden\" name=\"mmbd\" value=\"" + value + "\"><button data-wait=\"" + Enc(wait) + "\">" + Enc(label) + "</button></form> ";
+            return Shell("<h2>BD+ with MakeMKV</h2>" +
+                         "<p>This Blu-ray uses BD+, and MakeMKV's library is installed on the server:<br><code>" + Enc(lib.Path) + "</code></p>" +
+                         "<p>Use it during this " + (action == "retry" ? "retry pass" : "copy") + " to apply BD+? MakeMKV reads the disc's BD+ " +
+                         "first (a few minutes), then the copy runs with the fixups. MakeMKV must be registered (or have a current beta " +
+                         "key), and its terms apply.</p>" +
+                         "<p class=\"dim\">Without it, xISOBurn's built-in BD+ is used, which needs a conversion table or player files for this disc " +
+                         "(see Blu-ray keys on the main page).</p>" +
+                         "<p>" + button("yes", what + " with MakeMKV", "Starting: MakeMKV reads the disc's BD+...") +
+                         button("no", what + " with the built-in BD+", "Starting...") + " <a href=\"/\">Cancel</a></p>", false);
+        }
+
         private async Task<Reply> ActionAsync(Request req)
         {
             string action = req.F("do");
@@ -328,8 +364,8 @@ namespace xISOBurn.Web
             switch (action)
             {
                 case "detect": reply = _app.Detect(); break;
-                case "copy": reply = _app.Copy(); break;
-                case "retry": reply = _app.Retry(); break;
+                case "copy": reply = _app.Copy(MmbdAnswer(req)); break;
+                case "retry": reply = _app.Retry(MmbdAnswer(req)); break;
                 case "scan": reply = _app.Scan(); break;
                 case "cancel": reply = _app.Cancel(); break;
                 case "eject": reply = _app.Eject(); break;

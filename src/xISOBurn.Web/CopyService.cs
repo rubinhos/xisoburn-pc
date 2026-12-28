@@ -238,11 +238,24 @@ namespace xISOBurn.Web
         }
 
         public Reply Detect() { return Begin(DetectFlowAsync, "detecting"); }
-        public Reply Copy() { return Begin(() => RescueFlowAsync(false), "copying"); }
-        public Reply Retry()
+        /// <param name="useMmbd">The answer to the MakeMKV question (MmbdOffer): true, false, or null when it was not asked.</param>
+        public Reply Copy(bool? useMmbd = null) { return Begin(() => RescueFlowAsync(false, useMmbd), "copying"); }
+        public Reply Retry(bool? useMmbd = null)
         {
             if (Interlocked.Read(ref FailedSectors) == 0) return Reply.Refused("There are no failed sectors to retry. Detect the disc first.");
-            return Begin(() => RescueFlowAsync(true), "copying");
+            return Begin(() => RescueFlowAsync(true, useMmbd), "copying");
+        }
+
+        /// <summary>
+        /// MakeMKV's libmmbd, when the detected disc uses BD+ and the library is on this machine: the page
+        /// then asks whether to use it before a copy. Null otherwise (nothing to ask).
+        /// </summary>
+        public MmbdLibrary MmbdOffer()
+        {
+            var probe = _probe;
+            if (probe == null || !probe.Bdplus || !probe.Aacs || !LoadConfig().DecryptBluray) return null;
+            string searched;
+            return MmbdLocator.Find(out searched);
         }
         public Reply Scan() { return Begin(ScanFlowAsync, "scanning"); }
         public Reply Eject() { return Begin(EjectFlowAsync, "ejecting"); }
@@ -348,9 +361,10 @@ namespace xISOBurn.Web
 
         // ------------------------------------------------------------ copy
 
-        private async Task RescueFlowAsync(bool extraRetryPass)
+        private async Task RescueFlowAsync(bool extraRetryPass, bool? useMmbd)
         {
             bool awake = false;
+            MmbdBdplus mmbd = null;
             try
             {
                 // Reload the config on every copy, so edits made in config.json take effect.
@@ -374,6 +388,10 @@ namespace xISOBurn.Web
                     cfg.SectorsPerRead = maxSpr;
                 }
 
+                // BD+ with MakeMKV's library, as answered on the page. It reads the disc itself, so before
+                // the copy takes the drive exclusively.
+                mmbd = await PrepareMmbdAsync(cfg, useMmbd);
+
                 KeepAwake(true);
                 BeginExclusiveUse();
                 awake = true;
@@ -388,7 +406,7 @@ namespace xISOBurn.Web
                 _refusalShown = false;
 
                 var progress = new Progress<RescueProgress>(UpdateProgress);
-                var job = new RescueJob(_drive, probe, cfg, Log, Folder, extraRetryPass);
+                var job = new RescueJob(_drive, probe, cfg, Log, Folder, extraRetryPass) { ExternalBdplus = mmbd };
                 var result = await job.RunAsync(progress, _cts.Token);
 
                 SetRescueState(result.Ok, result.Bad, result.Pending, result.Untried, probe.TotalSectors);
@@ -431,10 +449,50 @@ namespace xISOBurn.Web
             finally
             {
                 if (awake) { KeepAwake(false); EndExclusiveUse(); }
+                if (mmbd != null) mmbd.Dispose();
                 var cts = _cts;
                 _cts = null;
                 if (cts != null) cts.Dispose();
             }
+        }
+
+        /// <summary>
+        /// MakeMKV's libmmbd for this copy when the page's answer was yes and the disc uses BD+: MakeMKV reads
+        /// the disc's BD+ now (minutes). Null: the built-in BD+ only.
+        /// </summary>
+        private async Task<MmbdBdplus> PrepareMmbdAsync(CopyConfig cfg, bool? useMmbd)
+        {
+            var probe = _probe;
+            if (probe == null || !probe.Bdplus || !probe.Aacs || !cfg.DecryptBluray) return null;
+            string searched;
+            var lib = MmbdLocator.Find(out searched);
+            if (lib == null)
+            {
+                Log.Info("BD+: MakeMKV's library (libmmbd) was not found; the built-in BD+ is used. Looked in: " + searched + ".");
+                return null;
+            }
+            if (useMmbd != true)
+            {
+                Log.Info("BD+: " + lib + " is installed but not used for this copy" +
+                         (useMmbd == false ? " (declined)." : " (the disc was not detected before the copy, so the page could not ask: choose \"Detect disc\", then copy)."));
+                return null;
+            }
+            var mmbd = new MmbdBdplus(lib) { DiscPath = MmbdBdplus.DiscPathFor(_drive.DeviceId) };
+            Status = "MakeMKV is reading the disc's BD+ (a few minutes)... the copy starts after it.";
+            Log.Info("BD+: MakeMKV is reading the disc at " + mmbd.DiscPath + "...");
+            int titles = probe.BdIndex != null ? probe.BdIndex.Titles : 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string why;
+            try { why = await Task.Run(() => mmbd.Prepare(titles)); }
+            catch (Exception ex) { why = ex.GetType().Name + ": " + ex.Message; }
+            Log.Info("BD+: " + mmbd.Name + ": " + mmbd.Details + " (" + sw.Elapsed.TotalSeconds.ToString("0") + " s).");
+            if (why != null)
+            {
+                Log.Info("BD+: MakeMKV's library could not be used: " + why + ". The built-in BD+ is used.");
+                mmbd.Dispose();
+                return null;
+            }
+            return mmbd;
         }
 
         private void UpdateProgress(RescueProgress p)
